@@ -1,6 +1,7 @@
 package novabank.employee.services;
 
 import novabank.employee.dto.request.CreateEmployeeRequest;
+import novabank.employee.dto.request.EmployeeUpdateRequest;
 import novabank.employee.dto.response.EmployeeDetails;
 import novabank.employee.dto.response.EmployeeResponse;
 import org.springframework.data.domain.Page;
@@ -12,6 +13,9 @@ public interface EmployeeService {
     EmployeeResponse getEmployeeByCode(String employeeCode);
     Page<EmployeeResponse> getAllEmployees(String search, String branchCode, String status, Pageable pageable);
     EmployeeResponse updateEmployeeStatus(Long id, String newStatus);
+    EmployeeResponse updateEmployee(Long id, EmployeeUpdateRequest request);
+
+    void requireActiveEmployee(String email);
 
     Page<EmployeeResponse> getAllEmployeesByBranch(String branchCode, int page, int size);
 

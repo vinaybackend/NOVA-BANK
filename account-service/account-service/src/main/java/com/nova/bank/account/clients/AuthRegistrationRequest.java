@@ -1,6 +1,8 @@
 package com.nova.bank.account.clients;
 import lombok.Data;
 
+import java.time.LocalDate;
+
 @Data
 public class AuthRegistrationRequest {
     private String name;
@@ -11,4 +13,5 @@ public class AuthRegistrationRequest {
     private String branchName;
     private String branchCode;
     private String ifsc;
+    private LocalDate dob;
 }

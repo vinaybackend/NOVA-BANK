@@ -1,4 +1,3 @@
-
 package novabank.employee.services;
 import lombok.RequiredArgsConstructor;
 import novabank.employee.client.AuthClient;
@@ -7,12 +6,14 @@ import novabank.employee.client.BranchClient;
 import novabank.employee.client.BranchResponse;
 import novabank.employee.dto.request.BankAccountRequest;
 import novabank.employee.dto.request.CreateEmployeeRequest;
+import novabank.employee.dto.request.EmployeeUpdateRequest;
 import novabank.employee.dto.response.BankAccountDto;
 import novabank.employee.dto.response.DocumentDto;
 import novabank.employee.dto.response.EmployeeDetails;
 import novabank.employee.dto.response.EmployeeResponse;
 import novabank.employee.entities.*;
 import novabank.employee.entities.enums.*;
+import novabank.employee.exception.EmployeeNotFoundException;
 import novabank.employee.repository.EmployeeRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -70,6 +71,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         authReq.setBranchName(request.getBranchName());
         authReq.setIfsc(request.getIfscCode());
         authReq.setBranchCode(request.getBranchCode());
+        authReq.setDob(request.getDateOfBirth());
 
         Long authUserId;
         try {
@@ -93,7 +95,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                 .jobTitle(request.getJobTitle().trim())
                 .department(request.getDepartment().trim())
                 .grade(request.getGrade())
-                .employmentStatus(EmploymentStatus.ONBOARDING)
+                .employmentStatus(EmploymentStatus.ACTIVE)
                 .branchCode(branch.branchCode())
                 .branchName(branch.branchName())
                 .ifsc(branch.ifscCode())
@@ -336,6 +338,40 @@ public class EmployeeServiceImpl implements EmployeeService {
         } while (employeeRepository.existsByEmployeeCode(employeeCode));
 
         return employeeCode;
+    }
+
+    @Override
+    @Transactional
+    public EmployeeResponse updateEmployee(Long id, EmployeeUpdateRequest request) {
+        Employee employee = employeeRepository.findById(id)
+                .orElseThrow(() -> new EmployeeNotFoundException(id));
+
+        if (!employee.getEmail().equalsIgnoreCase(request.email())
+                && employeeRepository.existsByEmailIgnoreCase(request.email())) {
+            throw new IllegalArgumentException("Employee with this email already exists.");
+        }
+
+        employee.setName(request.name().trim());
+        employee.setEmail(request.email().trim().toLowerCase(Locale.ROOT));
+        employee.setMobileNumber(request.mobileNumber().trim());
+        employee.setJobTitle(request.jobTitle().trim());
+        employee.setDepartment(request.department().trim());
+        employee.setUpdatedAt(Instant.now());
+
+        return mapToResponse(employeeRepository.save(employee));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void requireActiveEmployee(String email) {
+        if (email == null || email.isBlank()) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated employee identity is required.");
+        }
+        Employee employee = employeeRepository.findByEmailIgnoreCase(email.trim())
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Employee profile was not found."));
+        if (employee.getEmploymentStatus() != EmploymentStatus.ACTIVE) {
+            throw new org.springframework.security.access.AccessDeniedException("Only active employees may perform banking operations.");
+        }
     }
     // Keep your existing generateEmployeeCode() implementation
     // here if it already exists in this class.

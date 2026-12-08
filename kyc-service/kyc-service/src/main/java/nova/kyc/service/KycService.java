@@ -1,7 +1,6 @@
 package nova.kyc.service;
 
 import nova.kyc.client.AuthClient;
-import nova.kyc.client.AuthRegistrationRequest;
 import nova.kyc.client.BranchClient;
 import nova.kyc.client.CustomerClient;
 import nova.kyc.dto.BranchResponse;
@@ -307,10 +306,7 @@ public class KycService {
                 );
             }
 
-            account = customerClient.openAccountAfterKycApproval(
-                    current.getCustomerId(),
-                    branchCodeToUse
-            );
+            account = customerClient.openAccountAfterKycApproval(current.getCustomerId(), branchCodeToUse);
             customerClient.activateCustomer(current.getCustomerId());
         }
 
@@ -371,5 +367,11 @@ public class KycService {
             password.append(chars.charAt((int) (Math.random() * chars.length())));
         }
         return password.toString();
+    }
+
+    public boolean documentNumberExist(String documentNumber) {
+
+       return documentRepository.existsByDocumentNumber(documentNumber);
+
     }
 }

@@ -79,7 +79,7 @@ public class AdminAuthenticationController {
 
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','BRANCH_MANAGER')")
     @GetMapping("/employees")
     public List<AdminEmployeeResponse> getEmployees() {
         return userRepository.findAll().stream()
@@ -113,7 +113,7 @@ public class AdminAuthenticationController {
         return ResponseEntity.ok("Role assigned successfully: " + roleName);
     }
 
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','BRANCH_MANAGER')")
     @PostMapping("/employee/register")
     public ResponseEntity<Long> register(@RequestBody AdminRegisterUser adminRegisterUser) {
         Long l = userService.adminRegisterEmployee(adminRegisterUser);

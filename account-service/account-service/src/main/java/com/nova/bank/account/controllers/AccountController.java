@@ -6,22 +6,16 @@ import com.nova.bank.account.dto.CustomerTransferRequest;
 import com.nova.bank.account.dto.CustomerTransferResponse;
 import com.nova.bank.account.dto.UpdateAccountStatusRequest;
 import com.nova.bank.account.dto.request.DepositRequest;
-import com.nova.bank.account.entities.Account;
 import com.nova.bank.account.repositories.AccountRepository;
 import com.nova.bank.account.services.AccountService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
-
-import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
+
 
 @RestController
 @RequestMapping("/api/v1/accounts")

@@ -96,4 +96,10 @@ public class KycController {
         return new ResponseEntity<>(kycApplicationEntities,HttpStatus.OK);
     }
 
+    @GetMapping("/document/{documentNumber}/exist")
+    public Boolean documentNumberExist(@PathVariable("documentNumber") String documentNumber){
+        return kycService.documentNumberExist(documentNumber);
+    }
+
+
 }

@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class FallbackController {
     @GetMapping("/fallback")
     public String fallback() {
+
         return "Service is currently unavailable. Please try again later.";
     }
 }

@@ -21,7 +21,10 @@ public class LoanTransactionEventConsumer {
     public void consumeLoanEvent(LoanTransactionEvent event) {
         if (event == null || event.getTransactionId() == null
                 || !("DISBURSEMENT".equalsIgnoreCase(event.getTransactionType())
-                    || "PAYMENT".equalsIgnoreCase(event.getTransactionType()))) {
+                    || "PAYMENT".equalsIgnoreCase(event.getTransactionType())
+                    || "CARD_CASH_ADVANCE".equalsIgnoreCase(event.getTransactionType())
+                    || "CARD_PAYMENT".equalsIgnoreCase(event.getTransactionType())
+                    || "DEPOSIT".equalsIgnoreCase(event.getTransactionType()))) {
             return;
         }
         if (transactionRepository.existsByTransactionId(event.getTransactionId())) {
@@ -29,8 +32,13 @@ public class LoanTransactionEventConsumer {
         }
 
         LocalDateTime now = LocalDateTime.now();
-        String accountNumber = "DISBURSEMENT".equalsIgnoreCase(event.getTransactionType())
+        boolean deposit = "DEPOSIT".equalsIgnoreCase(event.getTransactionType());
+        boolean credit = deposit || "DISBURSEMENT".equalsIgnoreCase(event.getTransactionType())
+                || "CARD_CASH_ADVANCE".equalsIgnoreCase(event.getTransactionType());
+        String accountNumber = credit
                 ? event.getToAccountNumber() : event.getFromAccountNumber();
+        boolean cashAdvance = "CARD_CASH_ADVANCE".equalsIgnoreCase(event.getTransactionType());
+        boolean cardPayment = "CARD_PAYMENT".equalsIgnoreCase(event.getTransactionType());
         Transaction transaction = Transaction.builder()
                 .transactionId(event.getTransactionId())
                 .accountHolderName(event.getCustomerName())
@@ -39,18 +47,26 @@ public class LoanTransactionEventConsumer {
                 .toAccountNumber(event.getToAccountNumber())
                 .customerId(event.getCustomerId())
                 .branchCode(event.getBranchCode())
-                .transactionType(TransactionType.LOAN)
+                .transactionType(deposit
+                        ? TransactionType.DEPOSIT
+                        : cashAdvance ? TransactionType.CREDIT
+                        : cardPayment ? TransactionType.CARD_PAYMENT : TransactionType.LOAN)
                 .amount(event.getAmount())
                 .currency(event.getCurrency() == null ? "INR" : event.getCurrency())
                 .transactionStatus(TransactionStatus.SUCCESS)
                 .reference(event.getReference())
-                .description("DISBURSEMENT".equalsIgnoreCase(event.getTransactionType())
-                        ? "Loan amount disbursed" : "EMI payment successful")
-                .performedBy("SYSTEM")
+                .description(deposit
+                        ? event.getDescription()
+                        : cashAdvance
+                            ? "Credit-card cash advance"
+                            : cardPayment
+                                ? "Credit-card repayment"
+                            : "DISBURSEMENT".equalsIgnoreCase(event.getTransactionType())
+                                ? "Loan amount disbursed" : "EMI payment successful")
+                .performedBy(event.getPerformedBy() == null ? "SYSTEM" : event.getPerformedBy())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
         transactionRepository.save(transaction);
     }
 }
-

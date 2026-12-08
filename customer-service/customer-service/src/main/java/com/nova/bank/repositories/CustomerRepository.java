@@ -26,4 +26,6 @@ public interface CustomerRepository extends JpaRepository<Customer, Long> {
     boolean existsByCustomerId(String customerId);
 
     Page<Customer> findByBranchCode(String branchCode,Pageable pageable);
+
+
 }

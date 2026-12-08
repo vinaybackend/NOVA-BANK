@@ -30,6 +30,7 @@ import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -386,14 +387,15 @@ public class CustomerService {
 
     public AccountResponse openAccountAfterKycApproval(String customerId, String preferredBranchCode) {
 
-        String branchCode = preferredBranchCode;
-
-        if (branchCode.isBlank()) {
-            throw new IllegalStateException(" branch is not configured");
-        }
-
         Customer customer = customerRepository.findByCustomerId(customerId)
                 .orElseThrow(() -> new CustomerNotFoundException("Customer not found: " + customerId));
+
+        String branchCode = preferredBranchCode == null || preferredBranchCode.isBlank()
+                ? customer.getBranchCode()
+                : preferredBranchCode.trim();
+        if (branchCode == null || branchCode.isBlank()) {
+            throw new IllegalStateException("A branch must be assigned before opening an account");
+        }
 
         if (customer.getStatus() != CustomerStatus.PENDING
                 && customer.getStatus() != CustomerStatus.ACTIVE) {
@@ -409,9 +411,10 @@ public class CustomerService {
                 .name(customer.getName())
                 .email(customer.getEmail())
                 .mobileNumber(customer.getMobileNumber())
+                .dob(customer.getDateOfBirth())
                 .build();
-
-        return accountClient.openAccountAfterKycApproval(request);
+        AccountResponse accountResponse = accountClient.openAccountAfterKycApproval(request);
+        return accountResponse;
     }
 
     public CustomerResponse getMyProfile(Authentication authentication) {
@@ -508,4 +511,20 @@ public class CustomerService {
             throw new RuntimeException("Unable to access customer image", e);
         }
     }
+
+    public LocalDate getCustomerDob(String mobileNumber) {
+        Customer customer = customerRepository.findByMobileNumber(mobileNumber).orElseThrow(() -> new RuntimeException("Customer not found"));
+        return customer.getDateOfBirth();
+    }
+
+        public boolean emailExists(String email) {
+        return customerRepository.existsByEmail(email);
+    }
+
+        public boolean mobileNumberExists(String mobileNumber) {
+        return customerRepository.existsByMobileNumber(mobileNumber);
+    }
+
+
+
 }

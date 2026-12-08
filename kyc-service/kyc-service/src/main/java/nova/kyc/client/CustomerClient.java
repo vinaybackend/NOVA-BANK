@@ -11,9 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public interface CustomerClient {
 
     @PostMapping("/api/v1/customers/{customerId}/kyc-approval/open-account")
-    KycAccountResponse openAccountAfterKycApproval(
-            @PathVariable String customerId,
-            @RequestParam("preferredBranchCode") String preferredBranchCode // Must match CustomerController
+    KycAccountResponse openAccountAfterKycApproval(@PathVariable String customerId, @RequestParam("preferredBranchCode") String preferredBranchCode // Must match CustomerController
     );
 
     @PostMapping("/api/v1/customers/{customerId}/activate")

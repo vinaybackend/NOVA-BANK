@@ -3,6 +3,7 @@ package novabank.employee.controllers;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import novabank.employee.dto.request.CreateEmployeeRequest;
+import novabank.employee.dto.request.EmployeeUpdateRequest;
 import novabank.employee.dto.response.EmployeeDetails;
 import novabank.employee.dto.response.EmployeeResponse;
 import novabank.employee.services.EmployeeService;
@@ -71,5 +72,20 @@ public class EmployeeController {
     public ResponseEntity<EmployeeDetails> empDetails(@PathVariable("employeeCode") String employeeCode){
         EmployeeDetails emp = employeeService.findEmp(employeeCode);
         return new ResponseEntity<>(emp,HttpStatus.OK);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR', 'BRANCH_MANAGER')")
+    public ResponseEntity<EmployeeResponse> updateEmployee(
+            @PathVariable Long id,
+            @Valid @RequestBody EmployeeUpdateRequest request) {
+        return ResponseEntity.ok(employeeService.updateEmployee(id, request));
+    }
+
+    @PreAuthorize("hasAnyRole('ADMIN','HR','BRANCH_MANAGER','TELLER','KYC_OFFICER','LOAN_OFFICER')")
+    @GetMapping("/active-check")
+    public ResponseEntity<Void> requireActiveEmployee(java.security.Principal principal) {
+        employeeService.requireActiveEmployee(principal != null ? principal.getName() : null);
+        return ResponseEntity.ok().build();
     }
 }

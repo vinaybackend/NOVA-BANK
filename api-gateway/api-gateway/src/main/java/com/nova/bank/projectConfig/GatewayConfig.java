@@ -39,6 +39,9 @@ public class GatewayConfig {
                 // Loan Service
                 .route("loan-service", route -> route.path("/loan-service/**").filters(f -> f.rewritePath("/loan-service/(?<remaining>.*)", "/${remaining}")).uri("lb://LOAN-SERVICE"))
 
+                // Credit Card Service
+                .route("credit-card-service", route -> route.path("/credit-card-service/**").filters(f -> f.rewritePath("/credit-card-service/(?<remaining>.*)", "/${remaining}")).uri("lb://CREDIT-CARD-SERVICE"))
+
                 .build();
     }
 

@@ -41,7 +41,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                         "/api/v1/admin/auth/login",
                                         "/api/v1/auth/refresh-token",
-                                        "/api/v1/admin/auth/refresh-token")
+                                        "/api/v1/admin/auth/refresh-token",
+                                        "/api/v1/auth/otp/request",
+                                        "/api/v1/auth/otp/verify",
+                                        "/api/v1/auth/mobile/{mobileNumber}/exists")
                                         .permitAll()
                                 .requestMatchers("/api/v1/admin/auth/**").hasAnyRole("ADMIN", "BRANCH_MANAGER", "KYC_OFFICER","HR")
                                 .anyRequest().authenticated());

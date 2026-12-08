@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Size;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -27,5 +28,7 @@ public class CreateAccountRequest {
     private String email;
     private String name;
     private String mobileNumber;
+
+    private LocalDate dob;
 
 }

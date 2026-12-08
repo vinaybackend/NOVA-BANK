@@ -4,6 +4,7 @@ import com.nova.bank.account.clients.AuthClient;
 import com.nova.bank.account.clients.AuthRegistrationRequest;
 import com.nova.bank.account.clients.BranchClient;
 import com.nova.bank.account.clients.CustomerClient;
+import com.nova.bank.account.clients.EmployeeClient;
 import com.nova.bank.account.clients.branch.BranchResponse;
 import com.nova.bank.account.clients.branch.BranchStatus;
 import com.nova.bank.account.dto.*;
@@ -15,6 +16,7 @@ import com.nova.bank.account.producer.AccountEvent;
 import com.nova.bank.account.producer.LoanTransactionEvent;
 import com.nova.bank.account.producer.LoanTransactionEventPublisher;
 import com.nova.bank.account.repositories.AccountRepository;
+import com.nova.bank.account.repositories.BankRevenueLedgerRepository;
 import com.nova.bank.account.repositories.LoanBalanceOperationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
@@ -36,17 +38,21 @@ public class AccountService {
     private final AccountEvenPublisher accountEvenPublisher;
     private final AuthClient authClient;
     private final LoanBalanceOperationRepository loanBalanceOperationRepository;
+    private final BankRevenueLedgerRepository bankRevenueLedgerRepository;
     private final LoanTransactionEventPublisher loanTransactionEventPublisher;
+    private final EmployeeClient employeeClient;
 
 
-    public AccountService(CustomerClient customerClient, AccountRepository accountRepository, BranchClient branchClient, AccountEvenPublisher accountEvenPublisher, AuthClient authClient, LoanBalanceOperationRepository loanBalanceOperationRepository, LoanTransactionEventPublisher loanTransactionEventPublisher) {
+    public AccountService(CustomerClient customerClient, AccountRepository accountRepository, BranchClient branchClient, AccountEvenPublisher accountEvenPublisher, AuthClient authClient, LoanBalanceOperationRepository loanBalanceOperationRepository, BankRevenueLedgerRepository bankRevenueLedgerRepository, LoanTransactionEventPublisher loanTransactionEventPublisher, EmployeeClient employeeClient) {
         this.customerClient = customerClient;
         this.accountRepository = accountRepository;
         this.branchClient = branchClient;
         this.accountEvenPublisher = accountEvenPublisher;
         this.authClient = authClient;
         this.loanBalanceOperationRepository = loanBalanceOperationRepository;
+        this.bankRevenueLedgerRepository = bankRevenueLedgerRepository;
         this.loanTransactionEventPublisher = loanTransactionEventPublisher;
+        this.employeeClient = employeeClient;
     }
 
     @Transactional
@@ -122,18 +128,22 @@ public class AccountService {
 
     @Transactional
     public AccountResponse openAccountAfterKycApproval(CreateAccountRequest request) {
-        return accountRepository.findByCustomerIdAndAccountType(request.getCustomerId(), request.getAccountType())
-                .map(this::mapToResponse)
-                .orElseGet(() -> createAccountWithoutEligibilityLookup(request));
+        return accountRepository.findByCustomerIdAndAccountType(request.getCustomerId(), request.getAccountType()).map(this::mapToResponse).orElseGet(() -> createAccountWithoutEligibilityLookup(request));
     }
 
     private AccountResponse createAccountWithoutEligibilityLookup(CreateAccountRequest request) {
         BranchResponse branch = branchClient.getBranchById(request.getBranchCode());
+        if (branch == null) {
+            throw new IllegalStateException("Account cannot be opened because the selected branch was not found");
+        }
         if (branch.status() != BranchStatus.ACTIVE) {
             throw new IllegalStateException("Account cannot be opened because branch is " + branch.status());
         }
 
         LocalDateTime now = LocalDateTime.now();
+        BigDecimal openingBalance = request.getBalance() == null
+                ? BigDecimal.ZERO
+                : request.getBalance();
         Account account = Account.builder()
                 .accountId(generateAccountId())
                 .accountNumber(generateAccountNumber())
@@ -145,7 +155,7 @@ public class AccountService {
                 .ifsc(branch.ifscCode())
                 .accountType(request.getAccountType())
                 .accountStatus(AccountStatus.ACTIVE)
-                .balance(request.getBalance())
+                .balance(openingBalance)
                 .currency(request.getCurrency().toUpperCase())
                 .createdAt(now)
                 .updatedAt(now)
@@ -167,6 +177,7 @@ public class AccountService {
         authReq.setBranchName(branch.branchName());
         authReq.setIfsc(branch.ifscCode());
         authReq.setBranchCode(branch.branchCode());
+        authReq.setDob(request.getDob());
         String authUserId;
         try {
             // Auth Service returns the generated User ID as a String
@@ -434,6 +445,67 @@ public class AccountService {
     }
 
     @Transactional
+    public LoanBalanceResponse creditCardCashAdvance(CashAdvanceCreditRequest request) {
+        LoanBalanceOperation existing = loanBalanceOperationRepository.findById(request.operationId())
+                .orElse(null);
+        if (existing != null) {
+            Account existingAccount = accountRepository.findByAccountNumberForUpdate(existing.getAccountNumber())
+                    .orElseThrow(() -> new AccountNotFoundException("Account not found"));
+            validateSameLoanOperation(existing, request, "CARD_CASH_ADVANCE", existingAccount);
+            recordCashAdvanceFee(request);
+            return loanBalanceResponse(existingAccount);
+        }
+
+        Account account = accountRepository.findByAccountNumberForUpdate(request.accountNumber())
+                .orElseThrow(() -> new AccountNotFoundException("Beneficiary account not found"));
+        validateAccountForTransaction(account);
+
+        LoanBalanceOperation operation = new LoanBalanceOperation();
+        operation.setOperationId(request.operationId());
+        operation.setCustomerId(request.customerId());
+        operation.setAccountNumber(account.getAccountNumber());
+        operation.setOperationType("CARD_CASH_ADVANCE");
+        operation.setAmount(request.amount());
+        account.setBalance(account.getBalance().add(request.amount()));
+        account.setUpdatedAt(LocalDateTime.now());
+        loanBalanceOperationRepository.save(operation);
+        publishLoanTransactionEvent(account, request.amount(), "CARD_CASH_ADVANCE");
+        recordCashAdvanceFee(request);
+        return loanBalanceResponse(accountRepository.save(account));
+    }
+
+    @Transactional(readOnly = true)
+    public BankRevenueBalanceResponse getCreditCardCashAdvanceRevenueBalance() {
+        BigDecimal balance = bankRevenueLedgerRepository.totalForBankAccount(
+                BankRevenueLedgerEntry.CREDIT_CARD_CASH_ADVANCE_ACCOUNT);
+        return new BankRevenueBalanceResponse(
+                BankRevenueLedgerEntry.CREDIT_CARD_CASH_ADVANCE_ACCOUNT, balance, "INR");
+    }
+
+    private void recordCashAdvanceFee(CashAdvanceCreditRequest request) {
+        if (request.fee().signum() == 0) {
+            return;
+        }
+
+        BankRevenueLedgerEntry existing = bankRevenueLedgerRepository.findById(request.operationId())
+                .orElse(null);
+        if (existing != null) {
+            if (!existing.getBankAccountId().equals(BankRevenueLedgerEntry.CREDIT_CARD_CASH_ADVANCE_ACCOUNT)
+                    || existing.getAmount().compareTo(request.fee()) != 0) {
+                throw new IllegalArgumentException("Cash-advance operation ID was already used for a different fee");
+            }
+            return;
+        }
+
+        BankRevenueLedgerEntry entry = new BankRevenueLedgerEntry();
+        entry.setOperationId(request.operationId());
+        entry.setBankAccountId(BankRevenueLedgerEntry.CREDIT_CARD_CASH_ADVANCE_ACCOUNT);
+        entry.setOperationType("CARD_CASH_ADVANCE_FEE");
+        entry.setAmount(request.fee());
+        bankRevenueLedgerRepository.save(entry);
+    }
+
+    @Transactional
     public LoanBalanceResponse debitLoanPayment(LoanBalanceRequest request) {
         CustomerProfileResponse customer = customerClient.getMyProfile();
         if (!customer.getCustomerId().equals(request.customerId())) {
@@ -462,6 +534,40 @@ public class AccountService {
         account.setUpdatedAt(LocalDateTime.now());
         loanBalanceOperationRepository.save(operation);
         publishLoanTransactionEvent(account, request.amount().negate(), "PAYMENT");
+        return loanBalanceResponse(accountRepository.save(account));
+    }
+
+    @Transactional
+    public LoanBalanceResponse debitCreditCardPayment(LoanBalanceRequest request) {
+        CustomerProfileResponse customer = customerClient.getMyProfile();
+        if (customer == null || customer.getCustomerId() == null
+                || !customer.getCustomerId().equals(request.customerId())) {
+            throw new AccessDeniedException("Credit-card payment must use the signed-in customer's account");
+        }
+
+        Account account = accountRepository.findByAccountNumberForUpdate(request.accountNumber())
+                .orElseThrow(() -> new AccountNotFoundException("Account not found"));
+        if (!account.getCustomerId().equals(customer.getCustomerId())) {
+            throw new AccessDeniedException("Credit-card payment account does not belong to the signed-in customer");
+        }
+
+        LoanBalanceOperation existing = loanBalanceOperationRepository.findById(request.operationId())
+                .orElse(null);
+        if (existing != null) {
+            validateSameLoanOperation(existing, request, "CARD_PAYMENT", account);
+            return loanBalanceResponse(account);
+        }
+
+        validateAccountForTransaction(account);
+        if (account.getBalance().compareTo(request.amount()) < 0) {
+            throw new InsufficientBalanceException("Insufficient balance for credit-card payment");
+        }
+
+        LoanBalanceOperation operation = createLoanOperation(request, "CARD_PAYMENT", account);
+        account.setBalance(account.getBalance().subtract(request.amount()));
+        account.setUpdatedAt(LocalDateTime.now());
+        loanBalanceOperationRepository.save(operation);
+        publishLoanTransactionEvent(account, request.amount().negate(), "CARD_PAYMENT");
         return loanBalanceResponse(accountRepository.save(account));
     }
 
@@ -496,6 +602,19 @@ public class AccountService {
                 || !existing.getAccountNumber().equals(account.getAccountNumber())
                 || (request.accountNumber() != null
                     && !request.accountNumber().equals(existing.getAccountNumber()))
+                || !existing.getOperationType().equals(operationType)
+                || existing.getAmount().compareTo(request.amount()) != 0) {
+            throw new IllegalArgumentException("Operation ID was already used for a different loan balance change");
+        }
+    }
+
+    private void validateSameLoanOperation(LoanBalanceOperation existing,
+                                           CashAdvanceCreditRequest request,
+                                           String operationType,
+                                           Account account) {
+        if (!existing.getCustomerId().equals(request.customerId())
+                || !existing.getAccountNumber().equals(account.getAccountNumber())
+                || !request.accountNumber().equals(existing.getAccountNumber())
                 || !existing.getOperationType().equals(operationType)
                 || existing.getAmount().compareTo(request.amount()) != 0) {
             throw new IllegalArgumentException("Operation ID was already used for a different loan balance change");
@@ -616,15 +735,50 @@ public class AccountService {
     }
    @Transactional
     public String depositIntoAc(String accountNumber,BigDecimal amount) {
-        try {
-            Account account = accountRepository.findByAccountNumber(accountNumber).orElseThrow(() -> new AccountNotFoundException("account does not exists"));
-            account.setBalance(amount);
-            accountRepository.save(account);
-
-            return "deposit successfully";
-        }catch (Exception e){
-            return e.getMessage();
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Deposit amount must be greater than zero");
         }
+
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        boolean employeeRole = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().matches("ROLE_(ADMIN|BRANCH_MANAGER|TELLER|HR|KYC_OFFICER|LOAN_OFFICER)"));
+        if (employeeRole) {
+            employeeClient.requireActiveEmployee();
+        }
+
+        Account account = accountRepository.findByAccountNumber(accountNumber)
+                .orElseThrow(() -> new AccountNotFoundException("Account does not exist"));
+        validateAccountForTransaction(account);
+
+        account.setBalance(account.getBalance().add(amount));
+        account.setUpdatedAt(LocalDateTime.now());
+        accountRepository.save(account);
+        publishDepositTransactionEvent(account, amount);
+        return "Deposit successful";
+    }
+
+    private void publishDepositTransactionEvent(Account account, BigDecimal amount) {
+        org.springframework.security.core.Authentication authentication =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        String eventId = UUID.randomUUID().toString();
+
+        LoanTransactionEvent event = new LoanTransactionEvent();
+        event.setEventId(eventId);
+        event.setTransactionId("TXN-" + eventId);
+        event.setCustomerId(account.getCustomerId());
+        event.setCustomerName(account.getName());
+        event.setEmail(account.getEmail());
+        event.setTransactionType("DEPOSIT");
+        event.setAmount(amount);
+        event.setCurrency(account.getCurrency());
+        event.setTransactionStatus("SUCCESS");
+        event.setReference("DEP-" + eventId);
+        event.setDescription("Branch cash deposit");
+        event.setPerformedBy(authentication == null ? "SYSTEM" : authentication.getName());
+        event.setBranchCode(account.getBranchCode());
+        event.setToAccountNumber(account.getAccountNumber());
+        loanTransactionEventPublisher.publish(event);
     }
 
     private String generateSecurePassword() {
@@ -650,15 +804,22 @@ public class AccountService {
         event.setAmount(amount.abs());
         event.setCurrency(account.getCurrency());
         event.setTransactionStatus("SUCCESS");
-        event.setReference("LOAN-" + requestReferenceSuffix(transactionType));
-        event.setDescription("LOAN".equals(transactionType) ? "Loan disbursement" : "Loan repayment");
+        event.setReference(("CARD_CASH_ADVANCE".equals(transactionType)
+                || "CARD_PAYMENT".equals(transactionType) ? "CC-" : "LOAN-")
+                + requestReferenceSuffix(transactionType));
+        event.setDescription("CARD_CASH_ADVANCE".equals(transactionType)
+                ? "Credit-card cash advance"
+                : "CARD_PAYMENT".equals(transactionType) ? "Credit-card repayment"
+                : "LOAN".equals(transactionType) ? "Loan disbursement" : "Loan repayment");
         event.setBranchCode(account.getBranchCode());
-        if ("DISBURSEMENT".equals(transactionType)) {
-            event.setFromAccountNumber("NOVA-LOAN-FUND");
+        if ("DISBURSEMENT".equals(transactionType) || "CARD_CASH_ADVANCE".equals(transactionType)) {
+            event.setFromAccountNumber("CARD_CASH_ADVANCE".equals(transactionType)
+                    ? "NOVA-CREDIT-FACILITY" : "NOVA-LOAN-FUND");
             event.setToAccountNumber(account.getAccountNumber());
         } else {
             event.setFromAccountNumber(account.getAccountNumber());
-            event.setToAccountNumber("NOVA-LOAN-ACCOUNT");
+            event.setToAccountNumber("CARD_PAYMENT".equals(transactionType)
+                    ? "NOVA-CREDIT-CARD-ACCOUNT" : "NOVA-LOAN-ACCOUNT");
         }
         loanTransactionEventPublisher.publish(event);
     }

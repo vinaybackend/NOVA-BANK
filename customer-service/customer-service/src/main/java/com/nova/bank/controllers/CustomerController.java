@@ -19,6 +19,7 @@ import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.MalformedURLException;
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/v1/customers")
@@ -156,4 +157,17 @@ public class CustomerController {
 
         return customerService.getCustomerImage(customerId);
     }
+
+    @GetMapping("/email/{email}/exists")
+    public ResponseEntity<Boolean> emailExists(@PathVariable String email) {
+        boolean exists = customerService.emailExists(email);
+        return ResponseEntity.ok(exists);
+    }
+
+    @GetMapping("/mobile/{mobileNumber}/exists")
+    public ResponseEntity<Boolean> mobileNumberExists(@PathVariable String mobileNumber) {
+        boolean exists = customerService.mobileNumberExists(mobileNumber);
+        return ResponseEntity.ok(exists);
+    }
+
 }

@@ -1,9 +1,9 @@
 package com.nova.bank.auth.dto;
 
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import lombok.*;
+
+import java.time.LocalDate;
 
 @Getter
 @Setter
@@ -18,6 +18,10 @@ public class RegisterRequest {
     @NotBlank(message = "Email is required")
     @Email(message = "Enter a valid email")
     private String email;
+
+    @NotNull(message = "Date of Birth is required")
+    @Past(message = "Date of Birth must be in the past")
+    private LocalDate dob;
 
     @NotBlank(message = "Mobile number is required")
     @Size(

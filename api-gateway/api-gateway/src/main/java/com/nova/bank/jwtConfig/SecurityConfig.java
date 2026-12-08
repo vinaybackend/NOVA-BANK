@@ -40,7 +40,13 @@ public class SecurityConfig {
                                 "/customer-service/api/v1/customers/create",
                                 "/kyc-service/api/v1/kyc/submit/documents",
                                 "/branch-service/api/v1/branches",
-                                "/loan-service/api/v1/loan-products")
+                                "/loan-service/api/v1/loan-products",
+                                "/auth-service/api/v1/auth/otp/request",
+                                "/auth-service/api/v1/auth/otp/verify",
+                                "/auth-service/api/v1/auth/mobile/{mobileNumber}/exists",
+                                "/customer-service/api/v1/customers/mobile/{mobileNumber}/exists",
+                                "/customer-service/api/v1/customers/email/{email}/exists",
+                                "/kyc-service/api/v1/kyc/document/{documentNumber}/exist")
                         .permitAll()
                         .pathMatchers("/auth-service/**").hasAnyRole("ADMIN","CUSTOMER","BRANCH_MANAGER","KYC_OFFICER","TELLER")
                         .pathMatchers("/customer-service/**").hasAnyRole("CUSTOMER","ADMIN","BRANCH_MANAGER","KYC_OFFICER","TELLER")
@@ -50,6 +56,7 @@ public class SecurityConfig {
                         .pathMatchers("/employee-service/**").hasAnyRole("ADMIN","BRANCH_MANAGER","HR")
                         .pathMatchers("/branch-service/**").hasAnyRole("ADMIN","BRANCH_MANAGER","HR","KYC_OFFICER","TELLER","CUSTOMER","HR")
                         .pathMatchers("/loan-service/**").hasAnyRole("CUSTOMER","ADMIN","BRANCH_MANAGER","KYC_OFFICER","TELLER","LOAN_OFFICER")
+                        .pathMatchers("/credit-card-service/**").hasAnyRole("CUSTOMER","ADMIN","BRANCH_MANAGER","KYC_OFFICER","TELLER")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(config->config.jwt(jwtSpec -> jwtSpec.jwtAuthenticationConverter(roleExtract()))
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint));

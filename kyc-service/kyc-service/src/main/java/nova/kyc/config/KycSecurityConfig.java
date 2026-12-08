@@ -31,7 +31,7 @@ public class KycSecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize ->
-                                authorize.requestMatchers("/api/v1/kyc/submit","/api/v1/kyc/submit/documents","/api/v1/branches/{branchCode}").permitAll().
+                                authorize.requestMatchers("/api/v1/kyc/submit","/api/v1/kyc/submit/documents","/api/v1/branches/{branchCode}","/api/v1/kyc/document/{documentNumber}/exist").permitAll().
                         anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt
                         .decoder(jwtDecoder)

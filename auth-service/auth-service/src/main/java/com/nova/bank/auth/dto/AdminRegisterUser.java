@@ -1,13 +1,12 @@
 package com.nova.bank.auth.dto;
 
 import com.nova.bank.auth.entites.Role;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 @Data
@@ -26,5 +25,10 @@ public class AdminRegisterUser {
     private String branchCode;
     private String branchName;
     private String ifsc;
+
+    @NotNull(message = "Date of Birth is required")
+    @Past(message = "Date of Birth must be in the past")
+    private LocalDate dob;
+
     private String roleName;
 }

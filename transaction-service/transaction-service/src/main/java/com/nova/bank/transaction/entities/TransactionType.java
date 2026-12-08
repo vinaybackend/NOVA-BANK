@@ -6,5 +6,7 @@ public enum TransactionType {
     WITHDRAWAL,
     TRANSFER,
     CREDIT,
-    LOAN
+    LOAN,
+    ATM_WITHDRAWAL,
+    CARD_PAYMENT
 }

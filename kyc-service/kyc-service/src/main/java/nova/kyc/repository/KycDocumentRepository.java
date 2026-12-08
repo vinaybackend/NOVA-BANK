@@ -13,4 +13,6 @@ public interface KycDocumentRepository extends JpaRepository<KycDocumentEntity, 
     List<KycDocumentEntity> findAllByKycIdOrderByUploadedAtDesc(String kycId);
 
     Optional<KycDocumentEntity> findByKycIdAndDocumentId(String kycId, String documentId);
+
+    boolean existsByDocumentNumber(String documentNumber);
 }

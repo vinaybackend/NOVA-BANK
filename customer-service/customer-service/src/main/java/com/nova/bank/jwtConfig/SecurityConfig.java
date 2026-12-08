@@ -30,7 +30,7 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        .requestMatchers("/actuator/**","/api/v1/customers/create")
+                        .requestMatchers("/actuator/**","/api/v1/customers/create","/api/v1/customers/mobile/{mobileNumber}/exists","/api/v1/customers/email/{email}/exists")
                         .permitAll()
                         .anyRequest()
                         .authenticated()

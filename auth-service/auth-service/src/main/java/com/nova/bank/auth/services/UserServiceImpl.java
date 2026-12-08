@@ -44,21 +44,15 @@ public class UserServiceImpl implements UserService {
 
         User user = modelMapper.map(request, User.class);
 
-        Role roleCustomer = roleRepository
-                .findByNameContainingIgnoreCase(RoleConstants.CUSTOMER)
-                .orElseThrow(() ->
-                        new ResourceNotFound(
-                                "Server not configured properly, please contact support"
-                        )
-                );
+        Role roleCustomer = roleRepository.findByNameContainingIgnoreCase(RoleConstants.CUSTOMER).orElseThrow(() -> new ResourceNotFound("Server not configured properly, please contact support"));
 
         user.setRoles(List.of(roleCustomer));
 
-        user.setPassword(
-                passwordEncoder.encode(user.getPassword())
-        );
+        user.setPassword(passwordEncoder.encode(user.getPassword()));
+        user.setDob(request.getDob());
 
         user.setCreateAt(LocalDateTime.now());
+
 
         User save = userRepository.save(user);
         System.out.println(save);
@@ -80,6 +74,7 @@ public class UserServiceImpl implements UserService {
         user.setCreateAt(LocalDateTime.now());
         user.setPhone(adminRegisterUser.getPhone());
         user.setEmail(adminRegisterUser.getEmail());
+        user.setDob(adminRegisterUser.getDob());
 
         Role employeeRole = roleRepository.findByNameContainingIgnoreCase(roleName).orElseThrow(() -> new ResourceNotFound("Create the role before registering an employee."));
         user.setRoles(List.of(employeeRole));
